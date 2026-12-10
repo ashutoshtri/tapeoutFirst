@@ -4,7 +4,7 @@
 /* This testbench just instantiates the module and makes some convenient wires
    that can be driven / tested by the cocotb test.py.
 */
-module tt_um_ashutoshtri08_ironMan ();
+module tt_um_ashutosht_ironman ();
 
   // Dump the signals to a FST file. You can view it with gtkwave or surfer.
   initial begin
@@ -28,7 +28,7 @@ module tt_um_ashutoshtri08_ironMan ();
 `endif
 
   // Replace tt_um_example with your module name:
-  tt_um_ashutoshtri08_ironMan user_project (
+  tt_um_ashutosht_ironman user_project (
 
       // Include power ports for the Gate Level test:
 `ifdef GL_TEST
