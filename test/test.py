@@ -57,6 +57,8 @@ async def test_project(dut):
     dut.rst_n.value = 1
     await ClockCycles(dut.clk, 2)
 
+    x_pixels = [0]
+
     # Define some functions for capturing lines & frames
 
     async def check_line(expected_vsync):
@@ -74,7 +76,15 @@ async def test_project(dut):
             assert hsync == (0 if H_SYNC_START <= i < H_SYNC_END else 1), "Unexpected hsync pattern"
             assert vsync == 1, "Unexpected vsync pattern"
             if i < H_DISPLAY:
-                framebuffer[offset+3*i:offset+3*i+3] = palette[int(dut.uo_out.value)]
+                value = dut.uo_out.value
+                if value.is_resolvable:
+                    framebuffer[offset+3*i:offset+3*i+3] = palette[int(value)]
+                else:
+                    # Unknown (X/Z) colour bits: count them, draw them magenta
+                    if x_pixels[0] == 0:
+                        dut._log.warning(f"First unknown pixel at x={i}, line offset {offset // (3*H_DISPLAY)}: {value}")
+                    x_pixels[0] += 1
+                    framebuffer[offset+3*i:offset+3*i+3] = bytes((255, 0, 255))
             await ClockCycles(dut.clk, 1)
 
     async def skip_frame(frame_num):
@@ -110,6 +120,10 @@ async def test_project(dut):
         frame = await capture_frame(i)
         frame.save(f"output/frame{i}.png")
 
+
+    total = CAPTURE_FRAMES * H_DISPLAY * V_DISPLAY
+    dut._log.info(f"Unknown (X) pixels: {x_pixels[0]} of {total}")
+    assert x_pixels[0] < total // 100, "Too many unknown (X) pixels"
 
     # Sanity checks on the first frame: reactor starts centred at (320, 240)
     frame = Image.open("output/frame0.png").convert("RGB")
