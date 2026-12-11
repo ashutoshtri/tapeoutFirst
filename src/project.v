@@ -1,16 +1,16 @@
 /*
- * Copyright (c) 2024 Tiny Tapeout LTD
+ * Copyright (c) 2024 Ashutosh
  * SPDX-License-Identifier: Apache-2.0
- * Author: Uri Shaked
+ *
+ * Arc Reactor: a pulsing, bouncing Iron Man style arc reactor flying over
+ * a starfield, drawn procedurally on a VGA screen (640x480 @ 60 Hz).
+ *
+ * ui_in[0]: freeze  - stop the reactor from moving
+ * ui_in[1]: rainbow - rainbow rings instead of the classic blue glow
+ * ui_in[2]: overload - spin the rings 4x faster
  */
 
 `default_nettype none
-
-parameter LOGO_SIZE = 128;  // Size of the logo in pixels
-parameter DISPLAY_WIDTH = 640;  // VGA display width
-parameter DISPLAY_HEIGHT = 480;  // VGA display height
-
-`define COLOR_WHITE 3'd7
 
 module tt_um_ashutosht_ironman (
     input  wire [7:0] ui_in,    // Dedicated inputs
@@ -23,6 +23,10 @@ module tt_um_ashutosht_ironman (
     input  wire       rst_n     // reset_n - low to reset
 );
 
+  localparam RADIUS = 10'd64;
+  localparam DISPLAY_WIDTH = 10'd640;
+  localparam DISPLAY_HEIGHT = 10'd480;
+
   // VGA signals
   wire hsync;
   wire vsync;
@@ -33,21 +37,17 @@ module tt_um_ashutosht_ironman (
   wire [9:0] pix_x;
   wire [9:0] pix_y;
 
-  // Configuration
-  wire cfg_tile = ui_in[0];
-  wire cfg_color = ui_in[1];
+  wire cfg_freeze   = ui_in[0];
+  wire cfg_rainbow  = ui_in[1];
+  wire cfg_overload = ui_in[2];
 
   // TinyVGA PMOD
   assign uo_out  = {hsync, B[0], G[0], R[0], vsync, B[1], G[1], R[1]};
 
-  // Unused outputs assigned to 0.
   assign uio_out = 0;
   assign uio_oe  = 0;
 
-  // Suppress unused signals warning
-  wire _unused_ok = &{ena, ui_in[7:1], uio_in};
-
-  reg [9:0] prev_y;
+  wire _unused_ok = &{ena, ui_in[7:3], uio_in};
 
   hvsync_generator vga_sync_gen (
       .clk(clk),
@@ -59,77 +59,88 @@ module tt_um_ashutosht_ironman (
       .vpos(pix_y)
   );
 
-  reg [9:0] logo_left;
-  reg [9:0] logo_top;
+  // Reactor centre and motion
+  reg [9:0] cx;
+  reg [9:0] cy;
   reg dir_x;
   reg dir_y;
+  reg [7:0] frame;
 
-  wire pixel_value;
-  reg [2:0] color_index;
+  // Distance from the centre (octagonal approximation of a circle)
+  wire [9:0] dx = (pix_x >= cx) ? pix_x - cx : cx - pix_x;
+  wire [9:0] dy = (pix_y >= cy) ? pix_y - cy : cy - pix_y;
+  wire [9:0] dmax = (dx > dy) ? dx : dy;
+  wire [9:0] dmin = (dx > dy) ? dy : dx;
+  wire [9:0] rdist = dmax + {1'b0, dmin[9:1]};
+
+  wire [7:0] phase = cfg_overload ? {frame[5:0], 2'b00} : frame;
+  wire [5:0] ring  = rdist[5:0] - phase[7:2];
+
+  // Rotating "spokes" of the reactor core
+  wire spoke = (dx[5:2] == dy[5:2]) || (dx[5:3] == 0) || (dy[5:3] == 0);
+
   wire [5:0] color;
-
-  wire [9:0] x = pix_x - logo_left;
-  wire [9:0] y = pix_y - logo_top;
-  wire logo_pixels = cfg_tile || (x[9:7] == 0 && y[9:7] == 0);
-
-  bitmap_rom rom1 (
-      .x(x[6:0]),
-      .y(y[6:0]),
-      .pixel(pixel_value)
-  );
-
   palette palette_inst (
-      .color_index(cfg_color ? color_index : `COLOR_WHITE),
+      .color_index(rdist[5:3] + phase[6:4]),
       .rrggbb(color)
   );
 
-  // RGB output logic
-  always @(posedge clk) begin
-    if (~rst_n) begin
-      R <= 0;
-      G <= 0;
-      B <= 0;
-    end else begin
-      R <= 0;
-      G <= 0;
-      B <= 0;
-      if (video_active && logo_pixels) begin
-        R <= pixel_value ? color[5:4] : 0;
-        G <= pixel_value ? color[3:2] : 0;
-        B <= pixel_value ? color[1:0] : 0;
-      end
+  // Twinkling starfield: sparse pseudo random pixels
+  wire star = (pix_x[2:0] == 3'b101) && (pix_y[2:0] == 3'b011) &&
+              ((pix_x[8:3] ^ {pix_y[5:3], pix_y[8:6]}) == {frame[7:6], 4'b1010});
+
+  reg [5:0] rgb;
+  always @(*) begin
+    rgb = 6'b000000;
+    if (rdist < 10'd10) begin
+      rgb = 6'b111111;                                   // white hot core
+    end else if (rdist < 10'd20) begin
+      rgb = phase[3] ? 6'b101111 : 6'b011111;            // pulsing inner glow
+    end else if (rdist < 10'd44) begin
+      if (spoke && ring[3])
+        rgb = cfg_rainbow ? color : 6'b011011;           // spinning spokes
+      else
+        rgb = 6'b000001;
+    end else if (rdist < 10'd56) begin
+      rgb = ring[2] ? (cfg_rainbow ? color : 6'b001111) : 6'b000010; // coil ring
+    end else if (rdist < RADIUS) begin
+      rgb = 6'b101010;                                   // metal casing
+    end else if (star) begin
+      rgb = 6'b111111;
     end
   end
 
-  // Bouncing logic
   always @(posedge clk) begin
     if (~rst_n) begin
-      logo_left <= 200;
-      logo_top <= 200;
-      dir_y <= 0;
-      dir_x <= 1;
-      color_index <= 0;
+      R <= 0;
+      G <= 0;
+      B <= 0;
     end else begin
-      prev_y <= pix_y;
-      if (pix_y == 0 && prev_y != pix_y) begin
-        logo_left <= logo_left + (dir_x ? 1 : -1);
-        logo_top  <= logo_top + (dir_y ? 1 : -1);
-        if (logo_left - 1 == 0 && !dir_x) begin
-          dir_x <= 1;
-          color_index <= color_index + 1;
-        end
-        if (logo_left + 1 == DISPLAY_WIDTH - LOGO_SIZE && dir_x) begin
-          dir_x <= 0;
-          color_index <= color_index + 1;
-        end
-        if (logo_top - 1 == 0 && !dir_y) begin
-          dir_y <= 1;
-          color_index <= color_index + 1;
-        end
-        if (logo_top + 1 == DISPLAY_HEIGHT - LOGO_SIZE && dir_y) begin
-          dir_y <= 0;
-          color_index <= color_index + 1;
-        end
+      R <= video_active ? rgb[5:4] : 2'b00;
+      G <= video_active ? rgb[3:2] : 2'b00;
+      B <= video_active ? rgb[1:0] : 2'b00;
+    end
+  end
+
+  // Move the reactor once per frame
+  wire frame_start = (pix_x == 0) && (pix_y == 0);
+
+  always @(posedge clk) begin
+    if (~rst_n) begin
+      cx    <= 10'd320;
+      cy    <= 10'd240;
+      dir_x <= 1;
+      dir_y <= 0;
+      frame <= 0;
+    end else if (frame_start) begin
+      frame <= frame + 1;
+      if (!cfg_freeze) begin
+        cx <= dir_x ? cx + 2 : cx - 2;
+        cy <= dir_y ? cy + 1 : cy - 1;
+        if (dir_x && cx >= DISPLAY_WIDTH - RADIUS - 2) dir_x <= 0;
+        if (!dir_x && cx <= RADIUS + 2) dir_x <= 1;
+        if (dir_y && cy >= DISPLAY_HEIGHT - RADIUS - 1) dir_y <= 0;
+        if (!dir_y && cy <= RADIUS + 1) dir_y <= 1;
       end
     end
   end

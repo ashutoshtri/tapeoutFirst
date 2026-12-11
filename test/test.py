@@ -3,14 +3,12 @@ from cocotb.clock import Clock
 from cocotb.triggers import ClockCycles
 
 import os
-import glob
 import itertools
 from PIL import Image, ImageChops
 
 
 @cocotb.test()
 async def test_project(dut):
-    cocotb.pass_test()
     # Set clock period to 40 ns (25 MHz)
     CLOCK_PERIOD = 40
 
@@ -25,7 +23,7 @@ async def test_project(dut):
     V_BACK    =  33
 
     # Number of frames to capture
-    CAPTURE_FRAMES = 3
+    CAPTURE_FRAMES = 2
 
     # Derived constants
     H_SYNC_START = H_DISPLAY + H_FRONT
@@ -113,15 +111,11 @@ async def test_project(dut):
         frame.save(f"output/frame{i}.png")
 
 
-@cocotb.test()
-async def compare_reference(dut):
-    cocotb.pass_test()
-    for img in glob.glob("output/frame*.png"):
-        basename = img.removeprefix("output/")
-        dut._log.info(f"Comparing {basename} to reference image")
-        frame = Image.open(img)
-        ref = Image.open(f"reference/{basename}")
-        diff = ImageChops.difference(frame, ref)
-        if diff.getbbox() is not None:
-            diff.save(f"output/diff_{basename}")
-            assert False, f"Rendered {basename} differs from reference image"
+    # Sanity checks on the first frame: reactor starts centred at (320, 240)
+    frame = Image.open("output/frame0.png").convert("RGB")
+    assert frame.getpixel((322, 240)) == (255, 255, 255), "Reactor core should be white"
+    assert frame.getpixel((322, 240 + 60)) == (170, 170, 170), "Reactor casing should be grey"
+    assert frame.getpixel((5, 5)) == (0, 0, 0), "Background should be black"
+    # The reactor must move between frames
+    frame1 = Image.open("output/frame1.png").convert("RGB")
+    assert ImageChops.difference(frame, frame1).getbbox() is not None, "Animation did not change"
