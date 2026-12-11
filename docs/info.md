@@ -9,7 +9,7 @@ You can also include images in this folder and reference them in the markdown. E
 
 ## How it works
 
-The **Avengers logo** (a 128x128 1-bit bitmap stored in a ROM) bounces around a 640x480 VGA screen,
+The **Avengers logo** (a 64x64 1-bit bitmap stored in a ROM, drawn at 2x scale so it shows as 128x128) bounces around a 640x480 VGA screen,
 like an old DVD screensaver. Every time it hits an edge it changes direction and moves to the next
 colour in an 8-colour palette.
 
