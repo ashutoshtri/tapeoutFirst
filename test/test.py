@@ -3,12 +3,14 @@ from cocotb.clock import Clock
 from cocotb.triggers import ClockCycles
 
 import os
+import glob
 import itertools
 from PIL import Image, ImageChops
 
 
 @cocotb.test()
 async def test_project(dut):
+
     # Set clock period to 40 ns (25 MHz)
     CLOCK_PERIOD = 40
 
@@ -23,7 +25,7 @@ async def test_project(dut):
     V_BACK    =  33
 
     # Number of frames to capture
-    CAPTURE_FRAMES = 2
+    CAPTURE_FRAMES = 3
 
     # Derived constants
     H_SYNC_START = H_DISPLAY + H_FRONT
@@ -57,8 +59,6 @@ async def test_project(dut):
     dut.rst_n.value = 1
     await ClockCycles(dut.clk, 2)
 
-    x_pixels = [0]
-
     # Define some functions for capturing lines & frames
 
     async def check_line(expected_vsync):
@@ -76,15 +76,7 @@ async def test_project(dut):
             assert hsync == (0 if H_SYNC_START <= i < H_SYNC_END else 1), "Unexpected hsync pattern"
             assert vsync == 1, "Unexpected vsync pattern"
             if i < H_DISPLAY:
-                value = dut.uo_out.value
-                if value.is_resolvable:
-                    framebuffer[offset+3*i:offset+3*i+3] = palette[int(value)]
-                else:
-                    # Unknown (X/Z) colour bits: count them, draw them magenta
-                    if x_pixels[0] == 0:
-                        dut._log.warning(f"First unknown pixel at x={i}, line offset {offset // (3*H_DISPLAY)}: {value}")
-                    x_pixels[0] += 1
-                    framebuffer[offset+3*i:offset+3*i+3] = bytes((255, 0, 255))
+                framebuffer[offset+3*i:offset+3*i+3] = palette[int(dut.uo_out.value)]
             await ClockCycles(dut.clk, 1)
 
     async def skip_frame(frame_num):
@@ -121,15 +113,15 @@ async def test_project(dut):
         frame.save(f"output/frame{i}.png")
 
 
-    total = CAPTURE_FRAMES * H_DISPLAY * V_DISPLAY
-    dut._log.info(f"Unknown (X) pixels: {x_pixels[0]} of {total}")
-    assert x_pixels[0] < total // 100, "Too many unknown (X) pixels"
+@cocotb.test()
+async def compare_reference(dut):
 
-    # Sanity checks on the first frame: reactor starts centred at (320, 240)
-    frame = Image.open("output/frame0.png").convert("RGB")
-    assert frame.getpixel((322, 240)) == (255, 255, 255), "Reactor core should be white"
-    assert frame.getpixel((322, 240 + 60)) == (170, 170, 170), "Reactor casing should be grey"
-    assert frame.getpixel((5, 5)) == (0, 0, 0), "Background should be black"
-    # The reactor must move between frames
-    frame1 = Image.open("output/frame1.png").convert("RGB")
-    assert ImageChops.difference(frame, frame1).getbbox() is not None, "Animation did not change"
+    for img in glob.glob("output/frame*.png"):
+        basename = img.removeprefix("output/")
+        dut._log.info(f"Comparing {basename} to reference image")
+        frame = Image.open(img)
+        ref = Image.open(f"reference/{basename}")
+        diff = ImageChops.difference(frame, ref)
+        if diff.getbbox() is not None:
+            diff.save(f"output/diff_{basename}")
+            assert False, f"Rendered {basename} differs from reference image"

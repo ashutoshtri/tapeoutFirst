@@ -9,19 +9,16 @@ You can also include images in this folder and reference them in the markdown. E
 
 ## How it works
 
-An Iron Man style **arc reactor** bounces around a 640x480 VGA screen over a twinkling starfield.
-Everything is drawn procedurally (no ROM): each pixel's distance from the reactor centre is computed
-with an octagonal approximation (max + min/2), and that distance selects a white-hot core, a pulsing
-inner glow, rotating spokes, an animated coil ring and a grey metal casing. A frame counter drives the
-animation, and the reactor moves 2 px/frame horizontally and 1 px/frame vertically, bouncing off the edges.
+The **Avengers logo** (a 128x128 1-bit bitmap stored in a ROM) bounces around a 640x480 VGA screen,
+like an old DVD screensaver. Every time it hits an edge it changes direction and moves to the next
+colour in an 8-colour palette.
 
 ## How to test
 
-Connect a TinyVGA PMOD to the output pins and a VGA monitor, apply a 25.175 MHz clock and reset.
+Connect a TinyVGA PMOD and a VGA monitor, apply a 25.175 MHz clock and reset.
 
-- `ui[0]` freeze: stop the reactor where it is
-- `ui[1]` rainbow: rainbow coloured spokes and rings
-- `ui[2]` overload: rings spin 4x faster
+- `ui[0]` tile: repeat the logo across the whole screen
+- `ui[1]` color: colour the logo from the palette (changes on every bounce) instead of white
 
 ## External hardware
 

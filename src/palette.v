@@ -1,25 +1,29 @@
 /*
+ * Copyright (c) 2024 Tiny Tapeout LTD
  * SPDX-License-Identifier: Apache-2.0
+ * Author: Uri Shaked
  */
 
 `default_nettype none
 
 module palette (
     input  wire [2:0] color_index,
-    output reg  [5:0] rrggbb
+    output wire [5:0] rrggbb
 );
 
-  always @(*) begin
-    case (color_index)
-      3'd0: rrggbb = 6'b110001;  // red
-      3'd1: rrggbb = 6'b111000;  // orange
-      3'd2: rrggbb = 6'b111100;  // yellow
-      3'd3: rrggbb = 6'b101101;  // green
-      3'd4: rrggbb = 6'b001111;  // cyan
-      3'd5: rrggbb = 6'b000111;  // blue
-      3'd6: rrggbb = 6'b110011;  // purple
-      default: rrggbb = 6'b110110;  // pink
-    endcase
+  reg [5:0] palette[7:0];
+
+  initial begin
+    palette[0] = 6'b001011;  // cyan
+    palette[1] = 6'b110110;  // pink
+    palette[2] = 6'b101101;  // green
+    palette[3] = 6'b111000;  // orange
+    palette[4] = 6'b110011;  // purple
+    palette[5] = 6'b011111;  // yellow
+    palette[6] = 6'b110001;  // red
+    palette[7] = 6'b111111;  // white
   end
+
+  assign rrggbb = palette[color_index];
 
 endmodule
