@@ -45,7 +45,7 @@ module tt_um_ashutosht_avengers (
   assign uio_oe  = 0;
 
   // Suppress unused signals warning
-  wire _unused_ok = &{ena, ui_in[7:1], uio_in};
+  wire _unused_ok = &{ena, ui_in[7:2], uio_in, x[0], y[0]};
 
   reg [9:0] prev_y;
 
@@ -73,8 +73,8 @@ module tt_um_ashutosht_avengers (
   wire logo_pixels = cfg_tile || (x[9:7] == 0 && y[9:7] == 0);
 
   bitmap_rom rom1 (
-      .x(x[6:0]),
-      .y(y[6:0]),
+      .x(x[6:1]),  // 64x64 ROM drawn at 2x scale
+      .y(y[6:1]),
       .pixel(pixel_value)
   );
 
